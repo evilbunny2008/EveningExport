@@ -54,9 +54,9 @@ Then edit `config.php`. Each setting is explained there; these matter most:
 | `fox_config` | Where the FoxESSDashboard `config.php` is |
 | `arrays` | The database column each solar array is logged in |
 | `battery` | `'au'` for the Australian version, rated for 100% discharge, or `'world'` (the default) for the one rated for 90%, which is never planned below 10%. Check your model's datasheet |
-| `reserve`, `reserve_storm` | The least to have left at 11am, in %, normally and when storms are forecast |
+| `reserve`, `reserve_storm` | The least to have left at 11am, in %, normally and when storms are forecast. See [Choosing the reserves](#choosing-the-reserves) |
 | `kwh_per_pct` | How much energy 1% of your battery holds: its size in kWh divided by 100, or less if you have measured it |
-| `cycle_normal_min`, `cycle_normal_max` | The limits you normally keep the battery between |
+| `cycle_normal_min`, `cycle_normal_max` | The on-grid minimum and the maximum you normally keep the battery between |
 
 For Solcast, `solcast_conf` is the path of a file like this, readable only by the user who runs `solar`:
 
@@ -114,9 +114,29 @@ The level needed at 8pm is the sum of:
 Later plans on the same evening can only raise the level, never lower it. If the battery reading or the weather forecast is
 missing, there is no plan, and the advice is not to export.
 
+### Choosing the reserves
+
+`reserve` and `reserve_storm` are percentages, so the same setting lasts much longer on a big battery. Work yours out from
+what still runs in a blackout, which is often only some circuits:
+
+    hours = battery size in kWh x reserve / 100 / load in kW
+
+| Battery | 40% left, using 0.5 kW | 60% left, using 0.5 kW |
+|---|---|---|
+| 14 kWh | 11 hours | 17 hours |
+| 20 kWh | 16 hours | 24 hours |
+| 40 kWh | 32 hours | 48 hours |
+
+**With a smaller battery, keep a higher percentage,** above all in `reserve_storm`. With a large one, `reserve_storm` may not
+need to be any higher than `reserve`.
+
+Check your inverter's own limits too. Some have separate minimums for on grid and off grid. In a blackout the battery can
+only run down to the off-grid one, so take that percentage off the reserve first.
+
 ## A full battery cycle
 
 > **Warning:** near the end of a full cycle the battery is almost empty, so there is **no backup if the power goes out**.
+> The smaller the battery, the longer it leaves you with next to nothing.
 > Check that your battery's warranty and manual allow such a deep discharge. You do this at your own risk.
 
 `cycle` looks for four days in a row without storms or much rain, a cool night for charging, and enough sun to recover:

@@ -64,7 +64,7 @@ function advice(array $cfg, int $now, DateTimeImmutable $d, ?array $s, ?array $w
 	$at = fn($n, $h, $m = 0) => $d->modify("+$n days")->setTime($h, $m)->getTimestamp();
 	$clock = fn($t) => date($t >= $now + 64800 ? 'D g:ia' : 'g:ia', (int)round($t / 300) * 300);
 	$min = $cfg['cycle_normal_min']; $max = $cfg['cycle_normal_max']; $bottom = $cfg['cycle_low'];
-	if ($now >= $at(4, 0)) return ['over', 'The cycle is over. Check that the minimum is back to ' . "$min%, the maximum to $max%, and the evening export is on."];
+	if ($now >= $at(4, 0)) return ['over', 'The cycle is over. Check that the on-grid minimum is back to ' . "$min%, the maximum to $max%, and the evening export is on."];
 	if (!$s) return ['blind', 'NO READINGS from the inverter in the last 10 minutes, so there is no advice. Check the battery in the app, and stop any forced export until this is back.'];
 	$soc = $s['soc']; $out = []; $rate = fn($kw) => $kw / $cfg['kwh_per_pct'];
 	if ($s['temp'] >= $cfg['cycle_hot']) $out[] = sprintf('HOT: the battery is at %.0f°. Pause charging and exporting until it cools.', $s['temp']);
@@ -94,7 +94,7 @@ function advice(array $cfg, int $now, DateTimeImmutable $d, ?array $s, ?array $w
 	if ($now < $at(1, 18)) {                                 // full; left alone until the evening
 		if (!$full) return ['short', ...$out, sprintf('Never reached 100%%, now %.0f%%. Either let the free power finish it from 11am, or go back to normal settings and try another day.', $soc)];
 		$x = stormAhead($cfg, $w, $now, $at(3, 16));
-		if ($x && $x !== '?') return ['off', ...$out, "STORMS now forecast $x: don't run the battery down. Keep the minimum at $min% and go back to normal settings."];
+		if ($x && $x !== '?') return ['off', ...$out, "STORMS now forecast $x: don't run the battery down. Keep the on-grid minimum at $min% and go back to normal settings."];
 		$out[] = 'Reached 100% at ' . date('g:ia', $full) . '. ' . sprintf('Now %.0f%%.', $soc);
 		if ($s['chg'] > 0.5) $out[] = sprintf('CHARGING at %.1f kW, which isn\'t wanted today: %s', $s['chg'], $now >= $at(1, 11) && $now < $at(1, 14) && $s['imp'] > 1 ? 'turn off the 11am to 2pm charge.' : 'lower the maximum to below the present level.');
 		elseif ($now < $at(1, 11)) $out[] = 'Turn off the 11am to 2pm charge and lower the maximum to about 80%, so the sun doesn\'t refill it.';
@@ -104,12 +104,12 @@ function advice(array $cfg, int $now, DateTimeImmutable $d, ?array $s, ?array $w
 
 	if ($now < $at(2, 11)) {                                 // running it down
 		if ($low) {
-			$out[] = 'Reached ' . $bottom . '% at ' . date('g:ia', $low) . '. ' . sprintf('Now %.0f%%.', $soc) . " Leave the minimum at $bottom% until charging starts at 11am; raising it sooner could draw paid power.";
+			$out[] = 'Reached ' . $bottom . '% at ' . date('g:ia', $low) . '. ' . sprintf('Now %.0f%%.', $soc) . " Leave the on-grid minimum at $bottom% until charging starts at 11am; raising it sooner could draw paid power.";
 			if ($s['imp'] > 0.1) $out[] = sprintf('Using %.1f kW of paid power until the sun or 11am takes over.', $s['imp']);
 			return ['bottom', ...$out];
 		}
 		$x = stormAhead($cfg, $w, $now, $at(3, 0));
-		if ($x && $x !== '?') return ['off', ...$out, "STORMS now forecast $x: stop exporting and set the minimum to " . max($min, 40) . '% to keep a reserve for a blackout.'];
+		if ($x && $x !== '?') return ['off', ...$out, "STORMS now forecast $x: stop exporting and set the on-grid minimum to " . max($min, $cfg['reserve_storm']) . '% to keep a reserve for a blackout.'];
 		if ($x === '?') $out[] = 'No fresh forecast: check for storms yourself.';
 		// export until what is left is what the house will use by 11am
 		$need = fn($t) => $bottom + drain($cfg, $usual, $t, $at(2, 11));
@@ -117,29 +117,29 @@ function advice(array $cfg, int $now, DateTimeImmutable $d, ?array $s, ?array $w
 			$t = $now; $v = $soc;
 			while ($v > $need($t) && $t < $at(2, 11)) { $t += 300; $v -= $rate($cfg['export_kw']) / 12; }
 			$out[] = sprintf('%s: at %.0f%%, stop at about %.0f%%, around %s.', $s['exp'] > 1.5 ? 'Keep exporting' : ($now < $at(1, 20) ? 'Export should be running' : 'EXPORT MORE'), $soc, $v, $clock($t));
-			if ($now >= $at(1, 19, 30) || $v < $min + 3) $out[] = "The minimum needs to be $bottom%, or it will stop at $min%.";
+			if ($now >= $at(1, 19, 30) || $v < $min + 3) $out[] = "The on-grid minimum needs to be $bottom%, or it will stop at $min%.";
 		} else {
 			$t = $now; $v = $soc;
 			while ($v > $bottom && $t < $at(2, 11)) { $v -= drain($cfg, $usual, $t, $t + 300); $t += 300; }
 			$out[] = ($s['exp'] > 1.5 && $s['dis'] > 1.5 ? 'STOP EXPORTING NOW' : 'Let the house run it down') . sprintf(': at %.0f%%, expect %s.', $soc, $v <= $bottom ? "$bottom% about " . $clock($t) : sprintf('about %.0f%% by 11am', $v));
-			$out[] = "The minimum needs to be $bottom%.";
+			$out[] = "The on-grid minimum needs to be $bottom%.";
 		}
-		if ($s['imp'] > 0.3) $out[] = sprintf('IMPORTING %.1f kW of paid power: check the minimum isn\'t still at %d%%.', $s['imp'], $min);
+		if ($s['imp'] > 0.3) $out[] = sprintf('IMPORTING %.1f kW of paid power: check the on-grid minimum isn\'t still at %d%%.', $s['imp'], $min);
 		return ['down', ...$out];
 	}
 
 	// recharging, over two days
 	$n = $now < $at(3, 0) ? 2 : 3;
-	if ($n === 3 && $now >= $at(3, 11) && ($soc >= $max - 3 || $now >= $at(3, 20))) return ['done', ...$out, sprintf('Recharged to %.0f%%. Back to normal: minimum %d%%, maximum %d%%, evening export on.', $soc, $min, $max)];
+	if ($n === 3 && $now >= $at(3, 11) && ($soc >= $max - 3 || $now >= $at(3, 20))) return ['done', ...$out, sprintf('Recharged to %.0f%%. Back to normal: on-grid minimum %d%%, maximum %d%%, evening export on.', $soc, $min, $max)];
 	if ($now >= $at($n, 11) && $now < $at($n, 14)) {
-		$out[] = $s['chg'] >= 3 || $soc >= $max - 2 ? sprintf('Charging at %.1f kW, now %.0f%%.', $s['chg'], $soc) : sprintf('CHARGING ONLY %.1f kW at %.0f%%: check the 11am to 2pm charge is on, the minimum is %d%% and the maximum %d%%.', $s['chg'], $soc, $min, $max);
+		$out[] = $s['chg'] >= 3 || $soc >= $max - 2 ? sprintf('Charging at %.1f kW, now %.0f%%.', $s['chg'], $soc) : sprintf('CHARGING ONLY %.1f kW at %.0f%%: check the 11am to 2pm charge is on, the on-grid minimum is %d%% and the maximum %d%%.', $s['chg'], $soc, $min, $max);
 		$out[] = sprintf('Expect about %.0f%% by 2pm.', min($max, $soc + $rate($cfg['cycle_charge']) * ($at($n, 14) - $now) / 3600));
 	} else {
 		$to = $now < $at($n, 11) ? $at($n, 11) : $at($n + 1, 11);
 		$left = $soc - drain($cfg, $usual, $now, $to);
 		$out[] = sprintf('Now %.0f%%. Expect about %.0f%% by 11am %s%s.', $soc, max(0, $left), date('l', $to), $now >= $at($n, 14) && $now < $at($n, 18) ? ', plus any sun it still gets' : '');
 		if ($now >= $at($n, 14)) $out[] = $s['exp'] > 1.5 && $s['dis'] > 1.5 ? 'EXPORTING from the battery: turn off the evening export.' : 'Keep the evening export off tonight.';
-		if ($left < $min) $out[] = "That is under the usual $min% minimum" . ($now >= $at($n, 14) ? ', so some paid power is likely in the morning unless the minimum is lower.' : '.');
+		if ($left < $min) $out[] = "That is under the usual $min% on-grid minimum" . ($now >= $at($n, 14) ? ', so some paid power is likely in the morning unless the on-grid minimum is lower.' : '.');
 	}
 	if (($x = stormAhead($cfg, $w, $now, $at(3, 20))) && $x !== '?') $out[] = "Storms forecast $x: keep the battery for a blackout, no export.";
 	return ['recharge', ...$out];

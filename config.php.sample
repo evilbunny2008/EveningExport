@@ -15,7 +15,8 @@ return [
 	// Version of the battery: 'au' (Australian, rated for 100% discharge) or 'world' (rated for 90%, so never planned
 	// below 10%). Check the datasheet of your own model; if in doubt, leave it at 'world'.
 	'battery' => 'world',
-	// Stopping level, all in battery %
+	// Stopping level, all in battery %. The reserves are a share of the battery, so a small battery needs a higher %
+	// to last as long in a blackout: see "Choosing the reserves" in the README.
 	'reserve' => 40,                   // never plan to go below this before the free power at 11am
 	'reserve_storm' => 50,             // the same when thunderstorms are forecast, or that can't be checked
 	'cover' => 0.95,                   // the margin covers this share of past nights

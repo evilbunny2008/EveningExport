@@ -13,6 +13,9 @@
 if (PHP_SAPI !== 'cli') exit;
 $cfg = require __DIR__ . '/config.php';
 date_default_timezone_set($cfg['tz']);
+// Lowest % each version of the battery is rated to go to. Anything but 'au' gets the careful limit.
+$floor = strtolower($cfg['battery'] ?? '') === 'au' ? 0 : 10;
+foreach (['reserve', 'reserve_storm', 'cycle_low', 'cycle_normal_min'] as $k) $cfg[$k] = max($floor, $cfg[$k]);
 const SOURCES = ['bom', 'openmeteo'];
 require __DIR__ . '/guide.php';
 

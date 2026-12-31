@@ -7,7 +7,7 @@ next morning. It uses weather and solar forecasts, what the house used on past n
 
     battery 90%: stop exporting at 68% (needs 66% at 8pm = 40 reserve + 20.5 overnight + 4.4 margin + 0.0 cloudy morning + 1 meter)
 
-It can also suggest a good time for a full battery cycle (100% down to 5%), which helps an inverter correct its
+It can also suggest a good time for a full battery cycle (100% down to 5%, or 10% for batteries rated for less), which helps an inverter correct its
 battery percentage, and give advice at each step while you do one.
 
 ## What it was made for
@@ -53,6 +53,7 @@ Then edit `config.php`. Each setting is explained there; these matter most:
 | `weewx` | An account that can read the station's `archive` table. It needs nothing else |
 | `fox_config` | Where the FoxESSDashboard `config.php` is |
 | `arrays` | The database column each solar array is logged in |
+| `battery` | `'au'` for the Australian version, rated for 100% discharge, or `'world'` (the default) for the one rated for 90%, which is never planned below 10%. Check your model's datasheet |
 | `reserve`, `reserve_storm` | The least to have left at 11am, in %, normally and when storms are forecast |
 | `kwh_per_pct` | How much energy 1% of your battery holds: its size in kWh divided by 100, or less if you have measured it |
 | `cycle_normal_min`, `cycle_normal_max` | The limits you normally keep the battery between |
@@ -122,7 +123,7 @@ missing, there is no plan, and the advice is not to export.
 
 1. First evening: no export
 2. After midnight, while it is cool: charge to 100%
-3. That day: leave it alone. In the evening, export and run it down to 5% by 11am
+3. That day: leave it alone. In the evening, export and run it down to 5% by 11am (10% for a `'world'` battery)
 4. Two days to recharge
 
 When you have chosen a date, start the guide with the evening of step 1:

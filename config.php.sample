@@ -12,6 +12,9 @@ return [
 	'bed' => '24:00',
 	// File with a [Solcast] section: apikey, siteid1 and siteid2. Read when needed, never copied.
 	'solcast_conf' => '/etc/fpm.conf',
+	// Version of the battery: 'au' (Australian, rated for 100% discharge) or 'world' (rated for 90%, so never planned
+	// below 10%). Check the datasheet of your own model; if in doubt, leave it at 'world'.
+	'battery' => 'world',
 	// Stopping level, all in battery %
 	'reserve' => 40,                   // never plan to go below this before the free power at 11am
 	'reserve_storm' => 50,             // the same when thunderstorms are forecast, or that can't be checked
@@ -33,7 +36,7 @@ return [
 	'track_days' => 60,                // how far back errors are measured
 	// Full battery cycle: only when it is dry and safe for four days
 	'cycle_days' => 120,               // not again this soon after the battery was run down
-	'cycle_low' => 5,                  // how far to run it down, %
+	'cycle_low' => 5,                  // how far to run it down, %; 10 at the least for a 'world' battery
 	'cycle_free' => 42,                // % gained from the free power, 11am to 2pm
 	'cycle_min' => 15,                 // least to be left on the morning between the two recharge days, %
 	'cycle_rain' => 40,                // highest chance of rain on any of the days, %

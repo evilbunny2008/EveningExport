@@ -1,0 +1,47 @@
+<?php
+return [
+	'tz'  => 'Australia/Sydney',
+	// Where the forecast is for. bom_grid is the x/y pair from the BoM place lookup; '' turns BoM off.
+	'lat' => 0.0, 'lon' => 0.0,
+	'bom_grid' => '',                  // e.g. '316/651'
+	// Weather station (WeeWX archive table): read only, used as the truth to judge forecasts by.
+	'weewx' => ['host' => 'localhost', 'name' => 'weewx', 'user' => '', 'pass' => ''],
+	// Outside temperature (°C) at which the aircon goes off and the windows are opened.
+	'ac_off' => 27.0,
+	// Everyone is usually in bed by now, so the aircon is off by then even if it is still warm outside.
+	'bed' => '24:00',
+	// File with a [Solcast] section: apikey, siteid1 and siteid2. Read when needed, never copied.
+	'solcast_conf' => '/etc/fpm.conf',
+	// Stopping level, all in battery %
+	'reserve' => 40,                   // never plan to go below this before the free power at 11am
+	'reserve_storm' => 50,             // the same when thunderstorms are forecast, or that can't be checked
+	'cover' => 0.95,                   // the margin covers this share of past nights
+	'solar_unknown' => 3,              // added when there is no fresh solar forecast
+	'meter_pct' => 1,                  // the inverter's meter reads a little differently
+	'kwh_per_pct' => 0.38,
+	'export_kw' => 4.9,                // battery output while exporting, including the house
+	'evening_kw' => 2,                 // usual house load from 6pm to 8pm
+	// FoxESS dashboard config, for its database (only read), and the column each Solcast array is logged in
+	'fox_config' => '/usr/src/FoxESSDashboard/config.php',
+	'arrays' => [1 => 'pv', 2 => 'ct2'],
+	'solar_days' => 21,                // days of readings used to correct Solcast for shading
+	'house_kw' => 0.75,                // usual house load on a summer morning
+	// Used until there are enough evenings to measure a source: its usual error (station minus
+	// forecast, °C) and the extra allowed on top for a bad miss.
+	'bias' => 1.5, 'buffer' => 2.0,
+	'min_evenings' => 10,
+	'track_days' => 60,                // how far back errors are measured
+	// Full battery cycle: only when it is dry and safe for four days
+	'cycle_days' => 120,               // not again this soon after the battery was run down
+	'cycle_low' => 5,                  // how far to run it down, %
+	'cycle_free' => 42,                // % gained from the free power, 11am to 2pm
+	'cycle_min' => 15,                 // least to be left on the morning between the two recharge days, %
+	'cycle_rain' => 40,                // highest chance of rain on any of the days, %
+	'cycle_sun' => 0.6,                // least share of daylight with sunshine on the recharge days
+	'cycle_night' => 20,               // warmest it may be while charging to 100% after midnight, °C
+	'cycle_start' => 1,                // hour to start charging to 100%: the battery cools overnight, but shouldn't sit full all day
+	'cycle_charge' => 5.3,             // charging power, kW
+	'cycle_price' => 0.0,              // what power costs after midnight, $/kWh
+	'cycle_hot' => 48,                 // battery temperature to stop at, °C
+	'cycle_normal_min' => 30, 'cycle_normal_max' => 90,   // the usual limits to go back to, %
+];

@@ -49,7 +49,9 @@ return [
 	'cycle_sun' => 0.6,                // least share of daylight with sunshine on the recharge days
 	'cycle_night' => 20,               // warmest it may be while charging to 100% after midnight, °C
 	'cycle_start' => 1,                // hour to start charging to 100%: the battery cools overnight, but shouldn't sit full all day
-	'cycle_charge' => 5.3,             // charging power, kW
+	'cycle_charge' => 5.3,             // charging power in the free hours, with the sun helping, kW
+	'cycle_grid_charge' => 4.7,        // the same from the grid alone, kW
+	'cycle_charge_kwh' => 0.43,        // what 1% takes to charge; more than 'kwh_per_pct' if the percentage has drifted
 	'cycle_price' => 0.0,              // what power costs after midnight, $/kWh
 	'cycle_hot' => 48,                 // battery temperature to stop at, °C
 	'cycle_normal_min' => 30, 'cycle_normal_max' => 90,   // the usual limits to go back to, %

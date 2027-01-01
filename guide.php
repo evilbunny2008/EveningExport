@@ -71,6 +71,14 @@ function exportPlan(array $cfg, array $usual, array $solar, int $now, float $soc
 	return $plan;
 }
 
+// Charging to 100% from the grid: [hours, $]. The house runs from the grid meanwhile, and the last 2% are slow.
+function gridCharge(array $cfg, float $soc, ?float $kw = null): array
+{
+	$kwh = max(0, 100 - $soc) * ($cfg['cycle_charge_kwh'] ?? $cfg['kwh_per_pct']);
+	$h = $kwh / ($kw ?? $cfg['cycle_grid_charge'] ?? $cfg['cycle_charge']) + ($kw ? 0 : 0.2);
+	return [$h, ($kwh / 0.95 + $cfg['house_kw'] * $h) * $cfg['cycle_price']];
+}
+
 // % the house should use between two times.
 function drain(array $cfg, array $usual, int $from, int $to): float
 {
@@ -129,18 +137,18 @@ function advice(array $cfg, int $now, DateTimeImmutable $d, ?array $s, ?array $w
 		if ($s['exp'] > 1.5 && $s['dis'] > 1.5) $out[] = 'STILL EXPORTING from the battery: turn off the evening export.';
 		elseif ($now < $at(0, 20)) $out[] = 'Turn off the 6pm to 8pm export for tonight.';
 		$go = $at(1, $cfg['cycle_start']); $mid = max(0, $soc - drain($cfg, $usual, $now, $go));
-		$h = (100 - $mid) / $rate($cfg['cycle_charge']);
-		$out[] = sprintf('Expect about %.0f%% at %s. Then set the maximum to 100%% and charge from the grid: about %.1f hours, roughly $%.2f.', $mid, date('ga', $go), $h, (100 - $mid) * $cfg['kwh_per_pct'] / 0.95 * $cfg['cycle_price']);
+		[$h, $cost] = gridCharge($cfg, $mid);
+		$out[] = sprintf('Expect about %.0f%% at %s. Then set the maximum to 100%% and charge from the grid: about %.1f hours, roughly $%.2f including the house.', $mid, date('ga', $go), $h, $cost);
 		return ['evening', ...$out];
 	}
 
 	if (!$full && $now < $at(1, 11)) {                       // charging to 100% after midnight
 		if (($x = stormAhead($cfg, $w, $now, $at(3, 16))) && $x !== '?' && $s['chg'] < 1) return ['off', ...$out, "DON'T CHARGE: storms now forecast $x. Go back to normal settings; the cycle can wait."];
-		if ($s['chg'] >= 1) $out[] = sprintf('Charging at %.1f kW, now %.0f%%. Should be full about %s.', $s['chg'], $soc, $clock($now + (100 - $soc) / $rate($s['chg']) * 3600));
+		if ($s['chg'] >= 1) $out[] = sprintf('Charging at %.1f kW, now %.0f%%. Should be full about %s.', $s['chg'], $soc, $clock($now + gridCharge($cfg, $soc, $s['chg'])[0] * 3600));
 		elseif ($soc >= 97) $out[] = sprintf('At %.0f%% and hardly charging. Leave it until the app shows 100%%.', $soc);
-		elseif ($now < $at(1, $cfg['cycle_start'])) $out[] = sprintf('At %.0f%%. Start charging at %s: maximum 100%%, force charge from the grid, about %.1f hours. The battery is still cooling down.', $soc, date('ga', $at(1, $cfg['cycle_start'])), (100 - $soc) / $rate($cfg['cycle_charge']));
-		else $out[] = sprintf('NOT CHARGING at %.0f%%: set the maximum to 100%% and force charge from the grid. It needs about %.1f hours, best done before 6am while it is cool.', $soc, (100 - $soc) / $rate($cfg['cycle_charge']));
-		$h = (100 - $soc) / $rate($s['chg'] >= 1 ? $s['chg'] : $cfg['cycle_charge']);
+		elseif ($now < $at(1, $cfg['cycle_start'])) $out[] = sprintf('At %.0f%%. Start charging at %s: maximum 100%%, force charge from the grid, about %.1f hours. The battery is still cooling down.', $soc, date('ga', $at(1, $cfg['cycle_start'])), gridCharge($cfg, $soc)[0]);
+		else $out[] = sprintf('NOT CHARGING at %.0f%%: set the maximum to 100%% and force charge from the grid. It needs about %.1f hours, best done before 6am while it is cool.', $soc, gridCharge($cfg, $soc)[0]);
+		$h = gridCharge($cfg, $soc, $s['chg'] >= 1 ? $s['chg'] : null)[0];
 		$out[] = $tell(exportPlan($cfg, $usual, $solar, (int)(max($now, $at(1, $cfg['cycle_start'])) + $h * 3600), 100, $d->modify('+1 day')));
 		return ['charge', ...$out];
 	}

@@ -56,6 +56,7 @@ Then edit `config.php`. Each setting is explained there; these matter most:
 | `battery` | `'au'` for the Australian version, rated for 100% discharge, or `'world'` (the default) for the one rated for 90%, which is never planned below 10%. Check your model's datasheet |
 | `reserve`, `reserve_storm` | The least to have left at 11am, in %, normally and when storms are forecast. See [Choosing the reserves](#choosing-the-reserves) |
 | `kwh_per_pct` | How much energy 1% of your battery holds: its size in kWh divided by 100, or less if you have measured it |
+| `cycle_grid_charge`, `cycle_charge_kwh`, `cycle_price` | For the time and cost of charging to 100%: the charging power from the grid alone (kW), the energy 1% takes, and the price per kWh |
 | `cycle_normal_min`, `cycle_normal_max` | The on-grid minimum and the maximum you normally keep the battery between |
 | `cycle_schedule_min` | The lowest the battery goes while schedules are on in the FoxESS app, whatever the minimum is set to: 10% on the one this was written for. Above `cycle_low`, the guide says when to turn schedules off and on again. `0` if yours has no such limit |
 | `export_hours` | Used by `guide`: when exports start being paid, when the best rate starts, and when the last paid hour ends. It fills the best hours first and starts earlier only if the battery won't be down in time. Leave it out for 6pm to 8pm only |

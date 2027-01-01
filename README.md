@@ -59,6 +59,7 @@ Then edit `config.php`. Each setting is explained there; these matter most:
 | `cycle_normal_min`, `cycle_normal_max` | The on-grid minimum and the maximum you normally keep the battery between |
 | `cycle_schedule_min` | The lowest the battery goes while schedules are on in the FoxESS app, whatever the minimum is set to: 10% on the one this was written for. Above `cycle_low`, the guide says when to turn schedules off and on again. `0` if yours has no such limit |
 | `export_hours` | Used by `guide`: when exports start being paid, when the best rate starts, and when the last paid hour ends. It fills the best hours first and starts earlier only if the battery won't be down in time. Leave it out for 6pm to 8pm only |
+| `export_aim` | When the export should be done if possible. The start is chosen for this, but never before exports are paid; the end of the last paid hour is still when it has to stop |
 | `export_max`, `export_solar` | The most the inverter puts out (kW), and the database column with its own panels: the battery only gets what the sun leaves |
 
 For Solcast, `solcast_conf` is the path of a file like this, readable only by the user who runs `solar`:

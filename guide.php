@@ -55,10 +55,11 @@ function exportAt(array $cfg, array $solar, int $t, float $soc, int $to): float
 }
 
 // When to start exporting on the day $day, at $soc now: the best paid hours first, so never later than they begin, and
-// only as much earlier as it takes to be done by the end of the paid hours. [start, % then, stop, % then]
+// only as much earlier as it takes to be done by 'export_aim', or the end of the paid hours without one. [start, % then, stop, % then]
 function exportPlan(array $cfg, array $usual, array $solar, int $now, float $soc, DateTimeImmutable $day): array
 {
 	[$first, $best, $end] = array_map(fn($h) => $day->setTime($h, 0)->getTimestamp(), $cfg['export_hours'] ?? [18, 18, 20]);
+	if (!empty($cfg['export_aim'])) $end = min($end, $day->setTime(...array_map('intval', explode(':', $cfg['export_aim'])))->getTimestamp());
 	$eleven = $day->modify('+1 day')->setTime(11, 0)->getTimestamp(); $plan = null;
 	for ($t = max($now, $first); ; $t = min($best, $t + 300)) {
 		$v = $soc - drain($cfg, $usual, $now, $t);

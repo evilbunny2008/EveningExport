@@ -28,6 +28,7 @@ return [
 	'export_max' => 5.1,               // the most the inverter puts out, battery and its own panels together
 	'export_solar' => 'pv',            // column with the inverter's own panels; '' if it has none
 	'export_hours' => [16, 18, 21],  // when exports are paid at all, when the best rate starts, and the last paid hour's end
+	'export_aim' => '20:30',           // when to be done if possible, to leave some slack; '' to use all the paid hours
 	// FoxESS dashboard config, for its database (only read), and the column each Solcast array is logged in
 	'fox_config' => '/usr/src/FoxESSDashboard/config.php',
 	'arrays' => [1 => 'pv', 2 => 'ct2'],

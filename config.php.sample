@@ -25,6 +25,9 @@ return [
 	'kwh_per_pct' => 0.38,
 	'export_kw' => 4.9,                // battery output while exporting, including the house
 	'evening_kw' => 2,                 // usual house load from 6pm to 8pm
+	'export_max' => 5.1,               // the most the inverter puts out, battery and its own panels together
+	'export_solar' => 'pv',            // column with the inverter's own panels; '' if it has none
+	'export_hours' => [16, 18, 21],  // when exports are paid at all, when the best rate starts, and the last paid hour's end
 	// FoxESS dashboard config, for its database (only read), and the column each Solcast array is logged in
 	'fox_config' => '/usr/src/FoxESSDashboard/config.php',
 	'arrays' => [1 => 'pv', 2 => 'ct2'],
@@ -38,6 +41,7 @@ return [
 	// Full battery cycle: only when it is dry and safe for four days
 	'cycle_days' => 120,               // not again this soon after the battery was run down
 	'cycle_low' => 5,                  // how far to run it down, %; 10 at the least for a 'world' battery
+	'cycle_schedule_min' => 0,        // lowest the battery goes while FoxESS schedules are on, %; 0 if that isn't a limit
 	'cycle_free' => 42,                // % gained from the free power, 11am to 2pm
 	'cycle_min' => 15,                 // least to be left on the morning between the two recharge days, %
 	'cycle_rain' => 40,                // highest chance of rain on any of the days, %

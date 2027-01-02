@@ -47,13 +47,6 @@ function exportRun(array $cfg, array $usual, array $solar, int $t, float $soc, i
 	return [$t, $soc];
 }
 
-// % left if exporting from $t until $to.
-function exportAt(array $cfg, array $solar, int $t, float $soc, int $to): float
-{
-	for (; $t < $to; $t += 300) $soc -= max(0, ($cfg['export_max'] ?? $cfg['export_kw']) - ($solar[(int)date('G', $t) * 2 + (int)((int)date('i', $t) >= 30)] ?? 0)) / $cfg['kwh_per_pct'] / 12;
-	return $soc;
-}
-
 // When to start exporting on the day $day, at $soc now: the best paid hours first, so never later than they begin, and
 // only as much earlier as it takes to be done by 'export_aim', or the end of the paid hours without one. [start, % then, stop, % then]
 function exportPlan(array $cfg, array $usual, array $solar, int $now, float $soc, DateTimeImmutable $day): array
@@ -181,10 +174,10 @@ function advice(array $cfg, int $now, DateTimeImmutable $d, ?array $s, ?array $w
 		if ($x === '?') $out[] = 'No fresh forecast: check for storms yourself.';
 		// export until what is left is what the house will use by 11am
 		$need = fn($t) => $bottom + drain($cfg, $usual, $t, $at(2, 11));
-		if ($soc > $need($now) + ($s['exp'] > 1.5 ? 1 : 6) && $now < $end) {   // not worth starting again for a few %
+		if ($soc > $need($now) + ($s['exp'] > 1.5 ? 1 : 6) && ($now < $end || ($s['exp'] > 1.5 && $s['dis'] > 1.5))) {   // not worth starting again for a few %, or once it earns nothing
 			[$t, $v] = exportRun($cfg, $usual, $solar, $now, $soc, $at(2, 11));
 			$out[] = sprintf('%s: at %.0f%%, stop at about %.0f%%, around %s.', $s['exp'] > 1.5 ? 'Keep exporting' : ($now < $at(1, 20) ? 'Export should be running' : 'EXPORT MORE'), $soc, $v, $clock($t));
-			if ($t > $end) $out[] = sprintf('Stop at %s even so, as later exports earn nothing. That should leave about %.0f%% at 11am.', date('ga', $end), exportAt($cfg, $solar, $now, $soc, $end) - drain($cfg, $usual, max($now, $end), $at(2, 11)));
+			if ($t > $end) $out[] = 'Exports ' . ($now < $end ? 'after ' . date('ga', $end) : 'now') . ' earn nothing, but keep going: running the battery right down is the point of the cycle.';
 			if ($now >= $at(1, 19, 30) || $v < $min + 3) $out[] = "The on-grid minimum needs to be $bottom%, or it will stop at $min%.";
 		} else {
 			$t = $now; $v = $soc;

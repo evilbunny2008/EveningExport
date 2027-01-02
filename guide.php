@@ -159,8 +159,11 @@ function advice(array $cfg, int $now, DateTimeImmutable $d, ?array $s, ?array $w
 		$x = stormAhead($cfg, $w, $now, $at(3, 16));
 		if ($x && $x !== '?') return ['off', ...$out, "STORMS now forecast $x: don't run the battery down. Keep the on-grid minimum at $min% and go back to normal settings."];
 		$out[] = 'Reached 100% at ' . date('g:ia', $full) . '. ' . sprintf('Now %.0f%%.', $soc);
-		if ($s['chg'] > 0.5) $out[] = sprintf('CHARGING at %.1f kW, which isn\'t wanted today: %s', $s['chg'], $now >= $at(1, 11) && $now < $at(1, 14) && $s['imp'] > 1 ? 'turn off the 11am to 2pm charge.' : 'lower the maximum to below the present level.');
-		elseif ($now < $at(1, 11)) $out[] = ($now < $at(1, 9) ? 'BEFORE 9AM: turn' : 'Turn') . " off both the $early charge (schedules repeat every day) and the 11am to 2pm charge, and lower the overall maximum to about 80%, so the sun doesn't refill it.";
+		$free = $now >= $at(1, 11) && $now < $at(1, 14);   // the grid may as well run the house then, and hold the battery
+		if ($free && $s['chg'] > 0.5 && $soc <= $max) $out[] = sprintf('Charging at %.1f kW from the free power, which is fine up to %d%%. It should then hold there (Back Up) until 2pm, with the house on the grid.', $s['chg'], $max);
+		elseif ($free && $s['dis'] > 0.5) $out[] = sprintf('The battery is giving %.1f kW while the grid is free: turn the 11am to 2pm charge on, up to %d%%, then Back Up.', $s['dis'], $max);
+		elseif ($s['chg'] > 0.5) $out[] = sprintf('CHARGING at %.1f kW, which isn\'t wanted now: lower the maximum to below the present level.', $s['chg']);
+		elseif ($now < $at(1, 11)) $out[] = ($now < $at(1, 9) ? 'BEFORE 9AM: turn' : 'Turn') . " off the $early charge (schedules repeat every day) and lower the overall maximum to $max% or less, so the sun doesn't refill it. Leave the 11am to 2pm charge on, with Back Up once it reaches its limit, so the free grid runs the house and not the battery.";
 		else $out[] = "Resting as planned. Check tonight's export is set and the $early charge is off. Just before the export starts, set the on-grid minimum to $bottom%.";
 		$out[] = $tell($p);
 		return ['rest', ...$out];

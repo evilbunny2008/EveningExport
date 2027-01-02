@@ -102,8 +102,9 @@ function stormAhead(array $cfg, ?array $w, int $from, int $to): ?string
 }
 
 // The advice at $now: [stage, what to do or watch, ...]. $s = the last few minutes: soc, chg, dis, imp, exp (kW), temp.
+// $stop: the forecast's stopping level for the export on the evening after the run-down (or the next one), if known.
 // $full, $low: when the battery reached 100% and the bottom, or null. $check = cycleFrom() before it starts, else null.
-function advice(array $cfg, int $now, DateTimeImmutable $d, ?array $s, ?array $w, array $usual, ?int $full, ?int $low, ?array $check, array $solar = []): array
+function advice(array $cfg, int $now, DateTimeImmutable $d, ?array $s, ?array $w, array $usual, ?int $full, ?int $low, ?array $check, array $solar = [], ?int $stop = null): array
 {
 	$at = fn($n, $h, $m = 0) => $d->modify("+$n days")->setTime($h, $m)->getTimestamp();
 	$clock = fn($t) => date($t >= $now + 64800 ? 'D g:ia' : 'g:ia', (int)round($t / 300) * 300);
@@ -121,7 +122,8 @@ function advice(array $cfg, int $now, DateTimeImmutable $d, ?array $s, ?array $w
 	// the inverter's schedules repeat daily and may not go below some level, so they have to be off for the last part
 	$floor = $cfg['cycle_schedule_min'] ?? 0; $early = date('ga', $at(1, $cfg['cycle_start']));
 	$off = $floor > $bottom ? "DISABLE SCHEDULES for the night and check it is in self use: with them on it won't go below $floor%. The on-grid minimum needs to be $bottom%." : "The on-grid minimum needs to be $bottom%. Make sure the $early charge is off.";
-	$again = ($floor > $bottom ? 'Just before 11am, not sooner: turn schedules back on, with' : 'Before 11am: check') . " the 11am to 2pm charge on, the $early charge and the evening export off, and the overall maximum at $max%. Once it is charging, set the on-grid minimum to $min%.";
+	$evening = $stop ? "the evening export set to stop at $stop% (or off)" : 'the evening export off';
+	$again = ($floor > $bottom ? 'Just before 11am, not sooner: turn schedules back on, with' : 'Before 11am: check') . " the 11am to 2pm charge on, the $early charge off, $evening, and the overall maximum at $max%. Once it is charging, set the on-grid minimum to $min%.";
 	if ($now < $at(1, 0)) {                                  // the evening before the full charge
 		$bad = $check[0] ?? ['no forecast'];
 		$out[] = $bad ? 'DON\'T START: ' . implode(', ', $bad) . '. Leave everything on its normal settings.' : 'Forecast: GOOD to go for ' . $d->format('l j F') . '.';
@@ -211,7 +213,8 @@ function advice(array $cfg, int $now, DateTimeImmutable $d, ?array $s, ?array $w
 		$left = $soc - drain($cfg, $usual, $now, $to);
 		if ($n === 2 && $now < $at(2, 11)) $out[] = $again;
 		$out[] = sprintf('Now %.0f%%. Expect about %.0f%% by 11am %s%s.', $soc, max(0, $left), date('l', $to), $now >= $at($n, 14) && $now < $at($n, 18) ? ', plus any sun it still gets' : '');
-		if ($now >= $at($n, 14)) $out[] = $s['exp'] > 1.5 && $s['dis'] > 1.5 ? 'EXPORTING from the battery: turn off the evening export.' : 'Keep the evening export off tonight (schedules repeat every day).';
+		if ($now >= $at($n, 14)) $out[] = $s['exp'] > 1.5 && $s['dis'] > 1.5 ? ($stop && $soc > $stop ? "Exporting, which should stop at $stop%." : 'EXPORTING from the battery: turn off the evening export' . ($stop ? ", as it should have stopped at $stop%." : '.'))
+			: ($stop ? "The evening export should be set to stop at $stop% tonight, from the forecast, or be off." : 'Keep the evening export off tonight (schedules repeat every day).');
 		if ($left < $min) $out[] = "That is under the usual $min% on-grid minimum" . ($now >= $at($n, 14) ? ', so some paid power is likely in the morning unless the on-grid minimum is lower.' : '.');
 	}
 	if (($x = stormAhead($cfg, $w, $now, $at(3, 20))) && $x !== '?') $out[] = "Storms forecast $x: keep the battery for a blackout, no export.";
@@ -255,7 +258,13 @@ function guide(array $cfg, array $arg): int
 		[$made, $load] = made($cfg, $w) ?? [null, null];
 		$check = $made === null ? [['too few readings to judge the recharge']] : cycleFrom($cfg, $w, $d, $made, $load);
 	}
-	$a = advice($cfg, $now, $d, $s, $w, usualDrain($cfg), $full, $low, $check, usualSolar($cfg));
+	$stop = null;
+	if ($now >= $at(1, 18)) {
+		$n = $now < $at(3, 0) ? 2 : 3;
+		$x = stormAhead($cfg, $w, max($now, $at($n, 18)), $at($n + 1, 11));
+		if ($x === null || $x === '?') $stop = stopLevel($cfg, $d->modify("+$n days"), $x === null ? false : null);   // no export with a storm coming
+	}
+	$a = advice($cfg, $now, $d, $s, $w, usualDrain($cfg), $full, $low, $check, usualSolar($cfg), $stop);
 	if ($low && ($m = measured($cfg, $full, $low))) $a[] = $m;
 	// in the log only when something other than the figures changed, or every two hours
 	$key = preg_replace('/[\d.:]+(am|pm)?/', '#', implode('|', $a));

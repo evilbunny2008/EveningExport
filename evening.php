@@ -356,6 +356,41 @@ function cloudy(array $cfg, DateTimeImmutable $d): ?float
 	return $past ? max(0, morningNeed($cfg, $kw) - array_sum($past) / count($past)) : null;
 }
 
+// What the battery needs at 8pm on the day $d, as forecast now: [overnight, margin, cloudy morning (null: no fresh
+// forecast), reserve, all of it], in %. Null without a weather forecast. $storm: null if it can't be checked.
+function needs(array $cfg, DateTimeImmutable $d, ?bool $storm): ?array
+{
+	$now = time(); $from = max($now - 3600, $d->setTime(17, 0)->getTimestamp()); $to = $d->modify('+1 day')->setTime(11, 0)->getTimestamp();
+	// the warmer source for the evening (corrected), the colder one for the night (as forecast)
+	$hot = $cold = null;
+	foreach (SOURCES as $s) {
+		$f = asOf($s, $from, $to, $now);
+		$bias = max(0, errors($cfg, $s)['bias']);
+		if (!$f || !($w = weather($d, $f))) continue;
+		$hot = max($hot ?? 0, weather($d, array_map(fn($t) => $t + $bias, $f))[0]); $cold = max($cold ?? 0, $w[1]);
+	}
+	if ($hot === null) return null;
+	[$use, $spare] = predict($cfg, $hot, $cold);
+	$solar = cloudy($cfg, $d);
+	$reserve = $storm === false ? $cfg['reserve'] : $cfg['reserve_storm'];   // can't tell: assume a storm
+	return [$use, $spare, $solar, $reserve, $reserve + $use + $spare + ($solar ?? $cfg['solar_unknown']) + $cfg['meter_pct']];
+}
+
+// The level to stop the evening export at on the day $d: the latest plan for it, or before there is one what it
+// would be for a battery that is no fuller than it needs to be. Null if it can't be worked out.
+function stopLevel(array $cfg, DateTimeImmutable $d, ?bool $storm): ?int
+{
+	$q = store()->prepare('SELECT stop FROM plan WHERE day = ? ORDER BY made DESC LIMIT 1');
+	$q->execute([$d->format('Y-m-d')]);
+	$stop = $q->fetchColumn();
+	if ($stop === false) {
+		try { $n = needs($cfg, $d, $storm); } catch (Throwable $e) { $n = null; }
+		if (!$n) return null;
+		$stop = $n[4] + 2 * $cfg['evening_kw'] / $cfg['kwh_per_pct'];   // the house still needs 6pm to 8pm as well
+	}
+	return (int)min(100, ceil($stop));
+}
+
 // Tonight's stopping level. Recorded only: nothing here can reach the inverter.
 function plan(array $cfg): int
 {
@@ -365,20 +400,10 @@ function plan(array $cfg): int
 	$r = fox($cfg)->query('SELECT ts, soc FROM fox_minute WHERE n > 0 AND soc IS NOT NULL ORDER BY ts DESC LIMIT 1')->fetch();
 	if (!$r || $r[0] < $now - 600) { fwrite(STDERR, date('c') . " no plan: battery level is old or missing, so don't export\n"); return 1; }
 	$soc = (float)$r[1];
-	// the warmer source for the evening (corrected), the colder one for the night (as forecast)
-	$hot = $cold = null;
-	foreach (SOURCES as $s) {
-		$f = asOf($s, $now - 3600, $to, $now);
-		$bias = max(0, errors($cfg, $s)['bias']);
-		if (!$f || !($w = weather($d, $f))) continue;
-		$hot = max($hot ?? 0, weather($d, array_map(fn($t) => $t + $bias, $f))[0]); $cold = max($cold ?? 0, $w[1]);
-	}
-	if ($hot === null) { fwrite(STDERR, date('c') . " no plan: no weather forecast, so don't export\n"); return 1; }
-	[$use, $spare] = predict($cfg, $hot, $cold);
-	$solar = cloudy($cfg, $d);
 	$storm = storm($cfg, $to);
-	$reserve = $storm === false ? $cfg['reserve'] : $cfg['reserve_storm'];   // can't tell: assume a storm
-	$level = $reserve + $use + $spare + ($solar ?? $cfg['solar_unknown']) + $cfg['meter_pct'];
+	$n = needs($cfg, $d, $storm);
+	if (!$n) { fwrite(STDERR, date('c') . " no plan: no weather forecast, so don't export\n"); return 1; }
+	[$use, $spare, $solar, $reserve, $level] = $n;
 	// only ever tightened during the evening
 	$q = store()->prepare('SELECT MAX(level) FROM plan WHERE day = ?');
 	$q->execute([$d->format('Y-m-d')]);

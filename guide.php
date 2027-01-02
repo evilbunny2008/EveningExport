@@ -172,17 +172,27 @@ function advice(array $cfg, int $now, DateTimeImmutable $d, ?array $s, ?array $w
 		$x = stormAhead($cfg, $w, $now, $at(3, 0));
 		if ($x && $x !== '?') return ['off', ...$out, "STORMS now forecast $x: stop exporting and set the on-grid minimum to " . max($min, $cfg['reserve_storm']) . '% to keep a reserve for a blackout.'];
 		if ($x === '?') $out[] = 'No fresh forecast: check for storms yourself.';
+		$nine = $at(2, 9);   // on a clear morning the sun has taken over by about then, so estimates are given for both
 		// export until what is left is what the house will use by 11am
 		$need = fn($t) => $bottom + drain($cfg, $usual, $t, $at(2, 11));
 		if ($soc > $need($now) + ($s['exp'] > 1.5 ? 1 : 6) && ($now < $end || ($s['exp'] > 1.5 && $s['dis'] > 1.5))) {   // not worth starting again for a few %, or once it earns nothing
 			[$t, $v] = exportRun($cfg, $usual, $solar, $now, $soc, $at(2, 11));
 			$out[] = sprintf('%s: at %.0f%%, stop at about %.0f%%, around %s.', $s['exp'] > 1.5 ? 'Keep exporting' : ($now < $at(1, 20) ? 'Export should be running' : 'EXPORT MORE'), $soc, $v, $clock($t));
+			if ($now < $nine) {
+				[$t9, $v9] = exportRun($cfg, $usual, $solar, $now, $soc, $nine);
+				if (round($v9) < round($v)) $out[] = sprintf('If a clear morning lets the sun take over by 9am, it can go on to about %.0f%%, around %s.', $v9, $clock($t9));
+			}
 			if ($t > $end) $out[] = 'Exports ' . ($now < $end ? 'after ' . date('ga', $end) : 'now') . ' earn nothing, but keep going: running the battery right down is the point of the cycle.';
 			if ($now >= $at(1, 19, 30) || $v < $min + 3) $out[] = "The on-grid minimum needs to be $bottom%, or it will stop at $min%.";
 		} else {
-			$t = $now; $v = $soc;
+			$t = $now; $v = $soc; $left = $soc - drain($cfg, $usual, $now, $nine);   // at 9am
 			while ($v > $bottom && $t < $at(2, 11)) { $v -= drain($cfg, $usual, $t, $t + 300); $t += 300; }
-			$out[] = ($s['exp'] > 1.5 && $s['dis'] > 1.5 ? 'STOP EXPORTING NOW' : 'Let the house run it down') . sprintf(': at %.0f%%, expect %s.', $soc, $v <= $bottom ? "$bottom% about " . $clock($t) : sprintf('about %.0f%% by 11am', $v));
+			$out[] = ($s['exp'] > 1.5 && $s['dis'] > 1.5 ? 'STOP EXPORTING NOW' : 'Let the house run it down') . sprintf(': at %.0f%%, expect %s.', $soc, $v <= $bottom ? "$bottom% about " . $clock($t) : ($now < $nine ? sprintf('about %.0f%% by 9am and ', $left) : 'about ') . sprintf('%.0f%% by 11am', $v));
+			if ($v <= $bottom && $t < $at(2, 11)) {   // the grid runs the house from there
+				$buy = fn($to) => drain($cfg, $usual, $t, $to) * $cfg['kwh_per_pct'];
+				$out[] = $t < $nine ? sprintf('The house then needs about %.1f kWh of paid power by 9am, if a clear morning lets the sun take over, or %.1f kWh by 11am if not.', $buy($nine), $buy($at(2, 11)))
+					: sprintf('That is after 9am, so on a clear morning the sun may take over first, at about %.0f%%.', max($bottom, $now < $nine ? $left : $soc));
+			}
 			$out[] = $now >= $end ? $off : "After the export: $off";
 			if ($now >= $at(2, 6)) $out[] = $again;
 		}

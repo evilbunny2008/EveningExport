@@ -376,19 +376,12 @@ function needs(array $cfg, DateTimeImmutable $d, ?bool $storm): ?array
 	return [$use, $spare, $solar, $reserve, $reserve + $use + $spare + ($solar ?? $cfg['solar_unknown']) + $cfg['meter_pct']];
 }
 
-// The level to stop the evening export at on the day $d: the latest plan for it, or before there is one what it
-// would be for a battery that is no fuller than it needs to be. Null if it can't be worked out.
+// The level to stop the evening export at on the day $d, for a usual night with the weather forecast: unlike plan() it
+// has no margin for a bad night, which comes out of the reserve. Null if it can't be worked out.
 function stopLevel(array $cfg, DateTimeImmutable $d, ?bool $storm): ?int
 {
-	$q = store()->prepare('SELECT stop FROM plan WHERE day = ? ORDER BY made DESC LIMIT 1');
-	$q->execute([$d->format('Y-m-d')]);
-	$stop = $q->fetchColumn();
-	if ($stop === false) {
-		try { $n = needs($cfg, $d, $storm); } catch (Throwable $e) { $n = null; }
-		if (!$n) return null;
-		$stop = $n[4] + 2 * $cfg['evening_kw'] / $cfg['kwh_per_pct'];   // the house still needs 6pm to 8pm as well
-	}
-	return (int)min(100, ceil($stop));
+	try { $n = needs($cfg, $d, $storm); } catch (Throwable $e) { return null; }
+	return $n ? (int)min(100, round($n[4] - $n[1])) : null;
 }
 
 // Tonight's stopping level. Recorded only: nothing here can reach the inverter.
